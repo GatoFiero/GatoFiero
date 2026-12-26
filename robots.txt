@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Sitemap: https://www.gatofiero.com/sitemap.xml
+Sitemap: https://www.gatofiero.com/video-sitemap.xml
