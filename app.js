@@ -1,17 +1,74 @@
 const q=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],v=q('video[data-ep]'),dialog=q('dialog'),content=q('dialog div'),labels=['Nakopya','Copied','Copiado','Copié'],idx=['fil','en','es','fr'].indexOf(document.documentElement.lang)
 q('#menu').onclick=e=>e.target.setAttribute('aria-expanded',q('.links').classList.toggle('open'))
 q('#lang').onchange=e=>{if(v)sessionStorage.setItem('switch',JSON.stringify([v.dataset.ep,v.currentTime,!v.paused]));location.assign(e.target.value)}
-const save=()=>{if(v&&v.currentTime>0)localStorage.setItem('ang',JSON.stringify([v.dataset.ep,v.currentTime]))}
-if(v){
-let [episode,time,playing]=JSON.parse(sessionStorage.getItem('switch')||localStorage.getItem('ang')||'[]')
-sessionStorage.removeItem('switch')
-if(episode===v.dataset.ep){v.currentTime=time;if(playing)v.play().catch(()=>{})}
-v.ontimeupdate=save
-v.onended=()=>{let n=Number(v.dataset.ep);if(n<4)localStorage.setItem('ang',JSON.stringify([n+1,0]));else localStorage.removeItem('ang')}
-q('#share').onclick=async()=>{let url=location.origin+location.pathname+'?utm_source=viewer&utm_medium=referral&utm_campaign=ang_tagapagmana&utm_content=episode_'+v.dataset.ep;try{if(navigator.share)await navigator.share({url,title:document.title,text:document.title+' #AngTagapagmana #TaglishDrama'});else{await navigator.clipboard.writeText(url);q('#status').innerText=labels[idx]}}catch(err){if(err.name!=='AbortError')q('#status').innerText=url}}
+const stored=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}}
+const keep=(k,value)=>{try{localStorage.setItem(k,JSON.stringify(value))}catch{}}
+function refresh(){
+ for(const p of all('[data-progress]')){
+  const value=Number(stored('gf-pos-'+p.dataset.progress))
+  p.hidden=!(value>0);p.value=value||0
+ }
+ let r=q('#resume'),[last,time]=stored('ang')||[]
+ if(r){
+  r.hidden=!(Number(last)>=1&&Number(last)<=4)
+  if(!r.hidden){
+   r.href=r.dataset.prefix+last+'/'
+   r.textContent='▶ '+r.dataset.label+' · 0'+last+(time?' · '+Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0'):'')
+  }
+ }
 }
-let r=q('#resume'),last=JSON.parse(localStorage.getItem('ang')||'[]')[0]
-if(r&&last){r.href=r.dataset.prefix+last+'/';r.innerText=r.dataset.label+' · 0'+last;r.hidden=false}
+addEventListener('pageshow',refresh)
+if(v){
+ const n=Number(v.dataset.ep),key='gf-pos-'+n,finish=q('.gf-end')
+ let state=stored('ang')
+ try{state=JSON.parse(sessionStorage.getItem('switch'))||state;sessionStorage.removeItem('switch')}catch{}
+ if(Array.isArray(state)&&Number(state[0])===n){
+  if(state[1]>0)v.currentTime=state[1]
+  if(state[2])v.play().catch(()=>{})
+ }
+ let tick=-1
+ function remember(){
+  if(v.ended||!v.currentTime||!v.duration)return
+  if(!v.paused&&tick===Math.floor(v.currentTime))return
+  tick=Math.floor(v.currentTime)
+  keep('ang',[v.dataset.ep,v.currentTime]);keep(key,100*v.currentTime/v.duration);refresh()
+ }
+ v.ontimeupdate=v.onpause=remember
+ v.onplaying=()=>finish.hidden=true
+ v.onended=()=>{
+  keep(key,100);keep('ang',n<4?[String(n+1),0]:null);refresh()
+  finish.hidden=false
+  finish.querySelector('a').focus({preventScroll:true})
+ }
+ const share=async messenger=>{
+  let url=messenger?q('#gf-msg').dataset.url:'https://www.gatofiero.com'+location.pathname+'?utm_source=viewer&utm_medium=referral&utm_campaign=ang_tagapagmana&utm_content=episode_'+n
+  const note=q('#status')
+  try{
+   if(navigator.share)await navigator.share({url,title:document.title,text:q('#share').dataset.message})
+   else{
+    await navigator.clipboard.writeText(url)
+    note.textContent=messenger?['Nakopya ang link. I-paste sa Messenger.','Link copied. Paste it in Messenger.','Enlace copiado. Pégalo en Messenger.','Lien copié. Collez-le dans Messenger.'][idx]:labels[idx]
+   }
+  }catch(err){if(err.name!=='AbortError')note.textContent=url}
+ }
+ q('#share').onclick=()=>share(false)
+ q('#gf-msg').onclick=()=>share(true)
+}
+refresh()
+const clock=q('[data-release]')
+if(clock){
+ const target=Date.parse(clock.dataset.release)
+ const date=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Manila'}).format(target)
+ function updateClock(){
+  const m=Math.ceil((target-Date.now())/60000)
+  clock.hidden=m<=0
+  if(m>0)clock.querySelector('time').textContent=date+' · '+Math.floor(m/60)+' h '+m%60+' min'
+ }
+ updateClock();setInterval(updateClock,30000)
+}
+if(q('.gf-end button'))q('.gf-end button').onclick=()=>{q('.gf-end').hidden=true;v.focus()}
+
+
 all('[data-video],[data-zoom]').forEach(b=>b.onclick=e=>{e.preventDefault();content.innerHTML=b.dataset.video?'<video controls playsinline autoplay src="/a/promo.mp4"></video>':'<img src="'+b.href+'" alt="'+b.querySelector('img').alt+'">';dialog.showModal()})
 q('dialog button').onclick=()=>dialog.close()
 dialog.onclose=()=>content.replaceChildren()
@@ -64,6 +121,9 @@ function enable(){
   if(val&&/^[\w .-]{1,90}$/.test(val))clean.searchParams.set(k,val)
  }
  send('config',id,{page_location:clean.href,page_referrer:document.referrer?new URL(document.referrer).origin:'',allow_google_signals:false,allow_ad_personalization_signals:false,cookie_domain:'www.gatofiero.com'})
+ const source=document.referrer && new URL(document.referrer).hostname.toLowerCase()
+ const provider=['chatgpt.com','chat.openai.com','perplexity.ai','claude.ai','gemini.google.com','copilot.microsoft.com','meta.ai','grok.com'].find(h=>source===h||source.endsWith('.'+h))
+ if(provider)send('event','ai_referral',{referral_provider:provider,site_language:lang})
  const js=document.createElement('script');js.async=true;js.src='https://www.googletagmanager.com/gtag/js?id='+id;document.head.append(js)
 }
 prompt.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
@@ -77,7 +137,6 @@ prompt.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
  }
 })
 if(choice==='yes'&&!navigator.globalPrivacyControl)enable()
-document.addEventListener('gf_vote',e=>{if(active)send('event','inheritance_'+e.detail,{site_language:lang})})
 const seen=new WeakMap()
 function record(v,event){
  if(!active)return
@@ -87,14 +146,19 @@ function record(v,event){
  send('event',event,{video_title:v.dataset.ep?'Ang Tagapagmana '+v.dataset.ep:v.closest('dialog')?'Ang Tagapagmana trailer':document.title,video_url:v.currentSrc,video_provider:'Gato Fiero TV',site_language:lang})
 }
 document.addEventListener('playing',e=>{if(e.target.tagName==='VIDEO')record(e.target,'video_start')},true)
-document.addEventListener('ended',e=>{if(e.target.tagName==='VIDEO')record(e.target,'video_complete')},true)
-document.addEventListener('timeupdate',e=>{const v=e.target;if(active&&v.tagName==='VIDEO'&&v.duration&&seen.get(v)?.has('video_start')){let n=0;for(let j=0;j<v.played.length;j++)n+=v.played.end(j)-v.played.start(j);if(n>=v.duration*.5)record(v,'video_halfway')}},true)
-})()
-
-;(()=>{
-const picks=all('[data-pick]'),key='gf-inheritance-1'
-if(!picks.length)return
-function show(b){picks.forEach(p=>p.setAttribute('aria-pressed',String(b===p)));q('.vote [role=status]').textContent=['Pinili mo ang ','Your choice · ','Tu elección · ','Votre choix · '][idx]+b.textContent}
-try{const saved=localStorage.getItem(key);if(saved&&picks[saved])show(picks[saved])}catch{}
-picks.forEach((b,j)=>b.onclick=()=>{if(b.getAttribute('aria-pressed')==='true')return;show(b);try{localStorage.setItem(key,String(j))}catch{}document.dispatchEvent(new CustomEvent('gf_vote',{detail:['ben','marco','both','neither'][j]}))})
+function measurePlayback(e){
+ const v=e.target
+ if(!active||v.tagName!=='VIDEO'||!seen.get(v)?.has('video_start'))return
+ const ranges=v.played
+ let seconds=0
+ for(let i=0;i<ranges.length;i++)seconds+=ranges.end(i)-ranges.start(i)
+ if(Number.isFinite(v.duration)&&v.duration>0){
+  const fraction=seconds/v.duration
+  if(fraction>=.5)record(v,'video_halfway')
+  if(fraction>=.9)record(v,'video_played_90')
+ }
+ if(e.type==='ended')record(v,'video_complete')
+}
+document.addEventListener('timeupdate',measurePlayback,true)
+document.addEventListener('ended',measurePlayback,true)
 })()
