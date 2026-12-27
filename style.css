@@ -60,3 +60,9 @@
 .gf-info{padding:24px 0;border-block:1px solid #594432}
 .gf-info p{max-width:70ch;line-height:1.65}
 @media(max-width:600px){.hero .actions .primary{display:none}.gf-first{min-height:46px}.hero .actions button[data-video]{min-height:44px}}
+
+#cast .grid,.kin>div{grid-template-columns:repeat(5,minmax(0,1fr))}
+#cast .grid a,.kin a{min-width:0;overflow-wrap:anywhere}
+#cast img[src$="bong-bong.webp"],.kin img[src$="bong-bong.webp"]{object-position:center 27%}
+@media(max-width:880px){#cast .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){#cast .grid,.kin>div{grid-template-columns:repeat(2,minmax(0,1fr))}#cast .grid a:last-child,.kin>div>a:last-child{grid-column:1/-1;justify-self:center;width:calc(50% - 8px)}}
