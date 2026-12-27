@@ -63,7 +63,7 @@
  }
  area.value=(read(draft)||'').slice(0,220)
  const saved=read(key)??['0','1','5','6'][read('gf-inheritance-1')]
- if(/^[0-6]$/.test(saved))choose(buttons[Number(saved)])
+ if(/^[0-7]$/.test(saved))choose(buttons.find(b=>b.dataset.team===saved))
  for(const b of buttons){
   b.querySelector('img')?.addEventListener('load',draw)
   b.onclick=()=>{choose(b);save(key,b.dataset.team)}

@@ -25,3 +25,8 @@
 .heir-actions{display:flex;flex-wrap:wrap;gap:8px}
 .heir-actions button{min-height:44px}
 @media(max-width:640px){.heir-picks button:nth-child(-n+4){grid-column:span 6}.heir-picks img{aspect-ratio:1/1}.heir-picks span{font-size:13px}.heir-edit:not([hidden]){grid-template-columns:100%}.heir-edit canvas{max-width:360px;margin:auto}.heir-picks{gap:6px}}
+
+.heir-picks{grid-template-columns:repeat(15,minmax(0,1fr))}
+.heir-picks button:nth-child(-n+5){grid-column:span 3}
+.heir-picks button:nth-child(n+6){grid-column:span 5}
+@media(max-width:640px){.heir-picks{grid-template-columns:repeat(6,minmax(0,1fr))}.heir-picks button:nth-child(-n+2){grid-column:span 3}.heir-picks button:nth-child(n+3){grid-column:span 2}.heir-picks button span{padding:8px 2px;overflow-wrap:anywhere}}
