@@ -77,6 +77,7 @@ prompt.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
  }
 })
 if(choice==='yes'&&!navigator.globalPrivacyControl)enable()
+document.addEventListener('gf_vote',e=>{if(active)send('event','inheritance_'+e.detail,{site_language:lang})})
 const seen=new WeakMap()
 function record(v,event){
  if(!active)return
@@ -88,4 +89,12 @@ function record(v,event){
 document.addEventListener('playing',e=>{if(e.target.tagName==='VIDEO')record(e.target,'video_start')},true)
 document.addEventListener('ended',e=>{if(e.target.tagName==='VIDEO')record(e.target,'video_complete')},true)
 document.addEventListener('timeupdate',e=>{const v=e.target;if(active&&v.tagName==='VIDEO'&&v.duration&&seen.get(v)?.has('video_start')){let n=0;for(let j=0;j<v.played.length;j++)n+=v.played.end(j)-v.played.start(j);if(n>=v.duration*.5)record(v,'video_halfway')}},true)
+})()
+
+;(()=>{
+const picks=all('[data-pick]'),key='gf-inheritance-1'
+if(!picks.length)return
+function show(b){picks.forEach(p=>p.setAttribute('aria-pressed',String(b===p)));q('.vote [role=status]').textContent=['Pinili mo ang ','Your choice · ','Tu elección · ','Votre choix · '][idx]+b.textContent}
+try{const saved=localStorage.getItem(key);if(saved&&picks[saved])show(picks[saved])}catch{}
+picks.forEach((b,j)=>b.onclick=()=>{if(b.getAttribute('aria-pressed')==='true')return;show(b);try{localStorage.setItem(key,String(j))}catch{}document.dispatchEvent(new CustomEvent('gf_vote',{detail:['ben','marco','both','neither'][j]}))})
 })()
