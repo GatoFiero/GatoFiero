@@ -6,13 +6,30 @@ const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'C
 const limit=seconds=>reply({retry:seconds},429,{'Retry-After':String(seconds)})
 const nonce=()=>randomBytes(32).toString('hex')
 const mac=(secret,value)=>createHmac('sha256',secret).update(value).digest('hex')
-function results(state,id,headers){
+// Calendar weeks begin Monday 00:00 in Manila (UTC+8).
+const trackedFrom=Date.parse('2026-12-27T19:39:35.708Z')
+function week(now,back=0){
+ const d=new Date(now+8*3600000)
+ d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7-7*back)
+ return d.toISOString().slice(0,10)
+}
+function participation(state,now){
+ const active=new Set()
+ for(const entries of state.rounds)for(const [voter,[team]] of Object.entries(entries))if(team!==null)active.add(voter)
+ const weeks=[0,1,2].map(back=>{
+  const monday=week(now,back),start=Date.parse(monday+'T00:00:00+08:00')
+  const bucket=state.weekly?.[monday]
+  return {monday,partial:!back||start<trackedFrom,votingBrowsers:start+7*day<=trackedFrom?null:bucket?.count??0}
+ })
+ return {activeVotingBrowsers:active.size,trackedFrom:new Date(trackedFrom).toISOString(),weeks}
+}
+function results(state,id,headers,now){
  const rounds=state.rounds.map(entries=>{
   const votes=Array(8).fill(0)
   for(const [team] of Object.values(entries))if(team!==null)votes[team]++
   return {votes,mine:entries[id]?.[0]??null}
  })
- return reply({rounds},200,headers)
+ return reply({rounds,participation:participation(state,now)},200,headers)
 }
 export async function handle(req,context,store,now=Date.now()){
  if(new URL(req.url).origin!==origin||req.headers.get('x-gf-poll')!=='1')return reply({},403)
@@ -45,9 +62,9 @@ export async function handle(req,context,store,now=Date.now()){
    headers['Set-Cookie']=cookie+'='+token+'.'+hash('cookie:'+token)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=31536000'
   }
   const id=hash('voter:'+token)
-  if(!write)return results(data,id,headers)
+  if(!write)return results(data,id,headers,now)
   const round=data.rounds[episode-1],old=round[id]
-  if((old?.[0]??null)===team)return results(data,id)
+  if((old?.[0]??null)===team)return results(data,id,{},now)
   if(old&&now-old[1]<5000)return limit(Math.ceil((5000-now+old[1])/1000))
   for(const [k,v] of Object.entries(data.limits))if(now-v.last>=day)delete data.limits[k]
   for(const [k,v] of Object.entries(round))if(v[0]===null&&now-v[1]>=day)delete round[k]
@@ -60,9 +77,22 @@ export async function handle(req,context,store,now=Date.now()){
   if(!old&&fresh.length>=8)return limit(Math.max(1,Math.ceil((day+fresh[0]-now)/1000)))
   if(!old)fresh.push(now)
   bucket.writes.push(now)
+  // Count each browser once per week even after a withdrawal. Retain only
+  // aggregate counts for closed weeks. Never return identifiers to clients.
+  const monday=week(now)
+  const weekly=data.weekly??={}
+  for(const k of Object.keys(weekly)){
+   if(k<week(now,2))delete weekly[k]
+   else if(k<monday)delete weekly[k].seen
+  }
+  if(team!==null){
+   const bucket=weekly[monday]??={count:0,seen:{}}
+   const tag=hash('participation:'+monday+':'+id)
+   if(!bucket.seen[tag]){bucket.seen[tag]=true;bucket.count++}
+  }
   round[id]=[team,now]
   const {modified}=await store.setJSON(key,data,{onlyIfMatch:etag})
-  if(modified)return results(data,id)
+  if(modified)return results(data,id,{},now)
   await delay(20+Math.random()*80)
  }
  return reply({},503)
